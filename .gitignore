@@ -1,0 +1,7 @@
+build/
+dist/
+.bundle-id
+.DS_Store
+Engine/model/onnx/
+Engine/model/voice_styles/
+Engine/libonnxruntime.1.dylib

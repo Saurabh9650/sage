@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>Sage</string><key>CFBundleName</key><string>Sage</string><key>CFBundleExecutable</key><string>Sage</string>
+<key>CFBundleIdentifier</key><string>design.saurabhyadav.sage</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string><key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Sage listens so you can talk to it.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Sage turns your voice into text on this Mac.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Sage adds reminders when you ask.</string>
+<key>NSAppleEventsUsageDescription</key><string>Sage uses this to switch between light and dark mode.</string>
+</dict></plist>
