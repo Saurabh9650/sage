@@ -2,7 +2,7 @@
 import AppKit
 
 enum Quick {
-    enum Do: Equatable { case app(String), site(String, String), mac(String, Double?, String), key(String, String), scroll(Double) }
+    enum Do: Equatable { case app(String), site(String, String), mac(String, Double?, String), key(String, String), scroll(Double), quit(String) }
     static let sites = ["youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "google": "https://www.google.com", "instagram": "https://www.instagram.com", "whatsapp web": "https://web.whatsapp.com", "linkedin": "https://www.linkedin.com", "twitter": "https://x.com", "facebook": "https://www.facebook.com", "pinterest": "https://www.pinterest.com", "chatgpt": "https://chatgpt.com", "claude": "https://claude.ai", "github": "https://github.com", "google drive": "https://drive.google.com", "google docs": "https://docs.google.com", "google calendar": "https://calendar.google.com", "google maps": "https://maps.google.com", "netflix": "https://www.netflix.com", "amazon": "https://www.amazon.in", "youtube studio": "https://studio.youtube.com", "spotify": "https://open.spotify.com", "behance": "https://www.behance.net", "dribbble": "https://dribbble.com"]
     static let alias = ["chrome": "google chrome", "settings": "system settings", "vs code": "visual studio code", "facetime": "facetime", "कैलकुलेटर": "calculator", "सफारी": "safari", "यूट्यूब": "youtube", "क्रोम": "google chrome", "कैलेंडर": "calendar", "नोट्स": "notes"]
     /// The first half of "open X and …", caught while you are still talking.
@@ -12,7 +12,7 @@ enum Quick {
         let w = x.dropFirst().first { !$0.isEmpty } ?? ""; guard let d = parse(w, app: app) else { return nil }
         switch d { case .app, .site: return (d, w); default: return nil }
     }
-    static func words(_ d: Do) -> String { switch d { case .app(let n): "Opened \(n.capitalized)"; case .site(let n, _): "Opened \(n.capitalized)"; case .mac(_, _, let w), .key(_, let w): w.prefix(1).uppercased() + w.dropFirst(); case .scroll(let n): n > 0 ? "Scrolled down" : "Scrolled up" } }
+    static func words(_ d: Do) -> String { switch d { case .app(let n): "Opened \(n.capitalized)"; case .site(let n, _): "Opened \(n.capitalized)"; case .mac(_, _, let w), .key(_, let w): w.prefix(1).uppercased() + w.dropFirst(); case .scroll(let n): n > 0 ? "Scrolled down" : "Scrolled up"; case .quit(let n): "Closed \(n.capitalized)" } }
     private static func m(_ p: String, _ s: String) -> [String]? {
         guard let r = try? NSRegularExpression(pattern: "^(?:" + p + ")$", options: .caseInsensitive), let x = r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
         return (0..<x.numberOfRanges).map { Range(x.range(at: $0), in: s).map { String(s[$0]) } ?? "" }
@@ -22,6 +22,8 @@ enum Quick {
         s = s.replacingOccurrences(of: #"^(please|can you|could you|zara|jara|abhi|ab|ज़रा)\s+|\s+(please|now|for me|na|ना|zara)$"#, with: "", options: .regularExpression)
         let opened = m(#"(?:open|launch|start|go to)(?: up)?(?: the| my)? (.+?)(?: app)?"#, s)?[1] ?? m(#"(?:mera |meri |मेरा |मेरी )?(.+?)(?: app)? (?:ko )?(?:kholo|khol do|khol dijiye|open karo|open kar do|chalu karo|खोलो|खोल दो|ओपन करो)"#, s)?[1]
         if var n = opened, n.split(separator: " ").count <= 3 { n = alias[n] ?? n; if app(n) { return .app(n) }; if let u = sites[n] { return .site(n, u) }; return nil }
+        if m(#"close (?:this |the )?tab|(?:ye |yeh )?tab band (?:karo|kar do)"#, s) != nil { return .key("cmd+w", "closed the tab") }
+        if var n = m(#"(?:close|quit|exit)(?: the| my)? (.+?)(?: app)?"#, s)?[1] ?? m(#"(.+?)(?: app)? (?:ko )?(?:band karo|band kar do|close karo|close kar do|बंद करो|बंद कर दो)"#, s)?[1], n.split(separator: " ").count <= 3 { n = alias[n] ?? n; if app(n) { return .quit(n) }; return nil }
         func q(_ x: String) -> String { x.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
         if let t = m(#"(?:search|find) (?:on )?youtube for (.+)|search (?:for )?(.+) on youtube|youtube (?:par|pe|पर) (.+?) (?:search karo|search kar do|dhundo|lagao|chalao)"#, s)?.dropFirst().first(where: { !$0.isEmpty }) { return .site("youtube", "https://www.youtube.com/results?search_query=" + q(t)) }
         if let t = m(#"google (?:search )?(?:for )?(.+)|search google for (.+)|google (?:par|pe|पर) (.+?) (?:search karo|search kar do|dhundo)"#, s)?.dropFirst().first(where: { !$0.isEmpty }), t.count > 2 { return .site("google", "https://www.google.com/search?q=" + q(t)) }

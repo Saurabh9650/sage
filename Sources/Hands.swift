@@ -150,6 +150,7 @@ final class Hands {
         case .mac("up", _, _), .mac("down", _, _): let v = Double((try? script("output volume of (get volume settings)")) ?? "50") ?? 50; if case .mac(let k, _, _) = d { _ = try mac("volume", v + (k == "up" ? 12 : -12)) }
         case .mac(let k, let v, _): _ = try mac(k, v)
         case .key(let k, _): try needAX(); yieldFront(); try key(k)
+        case .quit(let n): if case .fail = run("quit " + n, turn: turn) { return false }
         case .scroll(let n): try needAX(); yieldFront(); for _ in 0..<Int(abs(n)) { post(CGEvent(scrollWheelEvent2Source: src, units: .line, wheelCount: 1, wheel1: n > 0 ? -3 : 3, wheel2: 0, wheel3: 0)); usleep(9_000) }
         }; return true } catch { return false } }
     func hasApp(_ n: String) -> Bool { exact(n) != nil }

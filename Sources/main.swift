@@ -30,12 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in self?.dropped() }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength); item.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.circle", accessibilityDescription: "Sage")
         let m = NSMenu(); m.addItem(withTitle: "Open Sage", action: #selector(showFull), keyEquivalent: ""); m.addItem(withTitle: "Talk (Control Space)", action: #selector(talk), keyEquivalent: ""); m.addItem(withTitle: "Stop everything", action: #selector(stopAll), keyEquivalent: ""); m.addItem(.separator()); m.addItem(withTitle: "Quit Sage", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); item.menu = m
-        edit(); hotkey(); watch(); core.compact = Core.Perms.now().all; place(); core.begin()
+        edit(); hotkey(); watch(); core.compact = Core.Perms.now().all && !(Free.on && Free.shared.state != .ready); place(); core.begin()
         if ProcessInfo.processInfo.environment["SAGE_TEST"] == nil || ProcessInfo.processInfo.environment["SAGE_REAL"] != nil { panel.makeKeyAndOrderFront(nil) }
         if ProcessInfo.processInfo.environment["SAGE_TEST"] != nil { if ProcessInfo.processInfo.environment["SAGE_REAL"] != nil { NSApp.activate(ignoringOtherApps: true) }; Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { _ in Test.run(self) } }
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.core.refresh() }
     }
-    func applicationWillTerminate(_ n: Notification) { core.brain.quit() }
+    func applicationWillTerminate(_ n: Notification) { core.brain.quit(); Free.shared.shut() }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { showFull(); return false }
 
     /// The bar sits at the top centre; drag it to either top corner. The full window sits at the right.

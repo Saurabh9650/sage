@@ -32,7 +32,7 @@ final class Core: ObservableObject {
     @AppStorage("custom") var custom = ""
     let brain = Brain(), hands = Hands(), ears = Ears(), mouth = Mouth(), board = Board()
     var layout: () -> Void = {}, release: () -> Void = {}, reveal: () -> Void = {}, passThrough: (CGPoint?) -> Void = { _ in }, onFinish: () -> Void = {}
-    private var reply_: ((Bool) -> Void)?, order = 0, round: Round?, rounds = 0, buf = "", sayOpen = false, did: [String] = [], log: [String] = [], led = "", warm = false, lastHeard = Date(), timers: [Timer] = []
+    private var said = ""; private var reply_: ((Bool) -> Void)?, order = 0, round: Round?, rounds = 0, buf = "", sayOpen = false, did: [String] = [], log: [String] = [], led = "", warm = false, lastHeard = Date(), timers: [Timer] = []
     var voiced = ""
     var working: Bool { round != nil }
 
@@ -40,6 +40,7 @@ final class Core: ObservableObject {
         static func now() -> Perms { Perms(mic: Ears.allowed, ax: AXIsProcessTrusted(), screen: CGPreflightScreenCaptureAccess()) } }
 
     init() {
+        Free.shared.onReady = { [weak self] in guard let c = self, Free.on else { return }; c.restartBrain(); c.show("My free brain is ready. Tell me what to do.") }
         mouth.muted = muted; ears.wakeOn = wake
         brain.onText = { [weak self] s in self?.text(s) }
         brain.onEnd = { [weak self] bad in self?.replied(bad) }
@@ -63,7 +64,7 @@ final class Core: ObservableObject {
     }
     func begin() { refresh(); rest(); if lines.isEmpty { lines.append(Line(who: .sage, text: "Ready, \(name). Tell me what to do.")) }; warmUp(); Task { _ = await Listener.prepare() } }
     /// One tiny request, so your first order doesn't wait for everything to load.
-    private func warmUp() { guard brain.start(name: name, model: model) == nil else { return }; warm = true; brain.ask("(Starting up. Reply: skip)", image: nil, name: name, model: model) }
+    private func warmUp() { guard (Free.on ? Free.shared.start() : brain.start(name: name, model: model)) == nil else { return }; warm = true; brain.ask("(Starting up. Reply: skip)", image: nil, name: name, model: model, warm: true) }
     func refresh() { let p = Perms.now(); if p != perms { perms = p } }
     var level: Double { mood == .speaking ? Double(mouth.level) : live ? Double(ears.box.level) : 0 }
 
@@ -71,7 +72,7 @@ final class Core: ObservableObject {
     func talk() { setLive(!live) }
     func setLive(_ on: Bool) {
         live = on; ears.stay = on; partial = ""; lastHeard = Date()
-        if on { mouth.hush(); if !working { mood = question == nil ? .listening : .asking; hands.prime() }; ears.listen() } else if working || question != nil { ears.off() } else { rest() }
+        if on { if Free.on { _ = Free.shared.start() }; mouth.hush(); if !working { mood = question == nil ? .listening : .asking; hands.prime() }; ears.listen() } else if working || question != nil { ears.off() } else { rest() }
     }
     private func hearing(_ s: String) {
         lastHeard = Date(); partial = s; if mouth.speaking { mouth.hush() }
@@ -91,7 +92,7 @@ final class Core: ObservableObject {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines), b = Core.bare(t); guard !b.isEmpty else { return }
         if ["stop", "stop it", "sage stop", "cancel", "ruko", "ruk jao", "bas", "bas karo", "band karo", "रुको", "बस", "रुक जाओ"].contains(b) { stop(); return }
         if paused, ["continue", "go on", "carry on", "resume", "haan continue", "aage badho", "chalu rakho", "jaari rakho", "आगे बढ़ो", "जारी रखो"].contains(b) { resume(); return }
-        lines.append(Line(who: .you, text: t)); if lines.count > 200 { lines.removeFirst(50) }
+        said = (working || paused ? said + " " : "") + b; lines.append(Line(who: .you, text: t)); if lines.count > 200 { lines.removeFirst(50) }
         let q = Quick.parse(t, app: hands.hasApp)
         if working, case .mac(_, _, _)? = q, let d = q { hands.queue.async { [self] in _ = hands.quick(d) }; return }     // volume and music never disturb the task
         let fixing = working || paused; if fixing { halt() }; paused = false; answer = ""; mouth.hush(); order += 1; rounds = 0; let n = order
@@ -130,6 +131,8 @@ final class Core: ObservableObject {
         default:
             guard Hands.isVerb(l) else { if r.queued == 0 { r.ended = true; show(l) }; return }
             r.queued += 1; let t = hands.turn
+            // The free brain sometimes closes the wrong app, so it may only quit one you named.
+            if Free.on, verb == "quit", !said.contains(Core.bare(rest)) { hands.queue.async { if r.failed == nil { r.failed = "\(l): they did not ask to quit \(rest). Do not quit it" } }; return }
             hands.queue.async { [self] in guard r.failed == nil, hands.turn == t else { return }
                 switch hands.run(l, turn: t) { case .ok: r.ran.append(l); case .info(let s): r.info.append("\(l): \(s)"); case .fail(let m): r.failed = "\(l): \(m)" } }
         }

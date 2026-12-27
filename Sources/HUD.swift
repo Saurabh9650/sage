@@ -54,7 +54,7 @@ struct Pill: View { let t: String; var fill = Skin.cyan; var solid = true; let g
 struct Root: View { @ObservedObject var core: Core; var body: some View { Group { if core.compact { Strip(core: core) } else { Full(core: core) } }.environment(\.colorScheme, .dark) } }
 
 struct Strip: View {
-    @ObservedObject var core: Core; @State private var draft = ""; @FocusState private var focus: Bool
+    @ObservedObject var free = Free.shared; @ObservedObject var core: Core; @State private var draft = ""; @FocusState private var focus: Bool
     var status: String { core.live && !core.partial.isEmpty ? core.partial : !core.doing.isEmpty ? core.doing : core.working ? "Thinking" : "" }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -72,6 +72,7 @@ struct Strip: View {
             if let q = core.question { bar { Text(q).lineLimit(3); Spacer(minLength: 8); Pill(t: "No", fill: Skin.text, solid: false) { core.reply(false) }; Pill(t: "Yes", fill: Skin.amber) { core.reply(true) } } }
             else if core.paused { bar { Text("Paused. You have control."); Spacer(minLength: 8); Pill(t: "Stop", fill: Skin.text, solid: false) { core.stop() }; Pill(t: "Continue") { core.resume() } } }
             else if !core.perms.all { bar { Text("Sage needs a few permissions to work."); Spacer(minLength: 8); Pill(t: "Show me") { core.compact = false } } }
+            else if Free.on, free.state != .ready { bar { Text(free.loading ?? "Sage needs its free brain first."); Spacer(minLength: 8); Pill(t: "Show me") { core.compact = false } } }
             else if !core.answer.isEmpty { bar { Text(core.answer).textSelection(.enabled).lineLimit(9).frame(maxWidth: .infinity, alignment: .leading); IconButton(icon: "xmark", tip: "Close the answer") { core.answer = "" } } }
             StripMarks(core: core, board: core.board)
         }.frame(width: 560).modifier(Glass(r: 26, tint: core.mood.tint)).fixedSize(horizontal: false, vertical: true)
@@ -100,6 +101,7 @@ struct Full: View {
                 Reactor(core: core).frame(width: 208, height: 208).contentShape(Circle()).onTapGesture { core.talk() }.help("Click to talk")
                 Text(core.mood == .acting && !core.doing.isEmpty ? core.doing : core.mood.word).font(Skin.wide(12)).foregroundStyle(core.mood.tint).padding(.top, 8).padding(.bottom, 12).contentTransition(.opacity)
                 if !core.perms.all { Check(core: core) }
+                BrainCard()
                 talk
                 if let q = core.question { ask(q) }
                 field
@@ -147,12 +149,28 @@ struct Check: View { @ObservedObject var core: Core
     func item(_ a: String, _ b: String, _ ok: Bool, _ go: @escaping () -> Void) -> some View { HStack { VStack(alignment: .leading, spacing: 1) { Text(a).font(.system(size: 13)).foregroundStyle(Skin.text); Text(b).font(.system(size: 11)).foregroundStyle(Skin.text.opacity(0.6)) }; Spacer(); if ok { Image(systemName: "checkmark").foregroundStyle(Skin.cyan).padding(.trailing, 14) } else { Button("Allow", action: go).buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Skin.ink).padding(.horizontal, 14).frame(height: 26).background(Capsule().fill(Skin.cyan)) } } }
 }
 
-struct SettingsPane: View { @ObservedObject var core: Core; @State private var voice = Mouth.voice; @State private var login = SMAppService.mainApp.status == .enabled; @State private var mem = Memory.all
+/// Offers the free brain's one download, and shows how it is going.
+struct BrainCard: View { @ObservedObject var free = Free.shared; @AppStorage("engine") var engine = ""; var always = false
+    var body: some View { if (Free.on || always), free.state != .ready { VStack(alignment: .leading, spacing: 9) {
+        Text("Free brain").font(.system(size: 13, weight: .semibold)); Text(words).font(.system(size: 12)).opacity(0.7).fixedSize(horizontal: false, vertical: true)
+        switch free.state {
+        case .loading(let p): ProgressView(value: p).tint(Skin.cyan)
+        case .checking: ProgressView().controlSize(.small)
+        default: HStack { Pill(t: "Download (\(gb))") { free.download() }; if !always, Paths.claude != nil { Pill(t: "Use Claude", solid: false) { engine = "claude" } } }
+        }
+    }.foregroundStyle(Skin.text).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.05))).padding(.horizontal, 16).padding(.top, 8) } }
+    var gb: String { String(format: "%.1f GB", Double(Free.size) / 1e9) }
+    var words: String { switch free.state { case .loading(let p): String(format: "Downloading, %.0f%% of %@. You can close this window; keep Sage open.", p * 100, gb); case .checking: "Checking the download."; case .failed(let m): m; default: "What I think with. It runs on this Mac, costs nothing and needs no account. You download it once." } }
+}
+
+struct SettingsPane: View { @AppStorage("engine") private var engine = ""; @ObservedObject var core: Core; @State private var voice = Mouth.voice; @State private var login = SMAppService.mainApp.status == .enabled; @State private var mem = Memory.all
     var body: some View { ScrollView { VStack(alignment: .leading, spacing: 20) {
         row("Call me") { TextField("Name", text: core.$name).textFieldStyle(.roundedBorder).frame(width: 170).onSubmit { core.restartBrain() } }
         row("Wake me by saying “Sage”", "The microphone stays on. Speech is turned into text on this Mac.") { Toggle("", isOn: Binding(get: { core.wake }, set: { core.setWake($0) })).toggleStyle(.switch).labelsHidden() }
         row("Voice", "Speaks Hindi and English. Pick one to hear it.") { Picker("", selection: $voice) { ForEach(Neural.voices, id: \.self) { Text(Mouth.label($0)).tag($0) } }.labelsHidden().fixedSize().onChange(of: voice) { UserDefaults.standard.set(voice, forKey: "voice2"); core.mouth.hush(); core.mouth.say("नमस्ते \(core.name), मैं Sage हूँ।"); core.mouth.say("I can speak English too. How do I sound?"); core.restartBrain() } }
-        row("Model", "Haiku is lightest on your Claude plan, Opus the cleverest.") { Picker("", selection: core.$model) { Text("Haiku").tag("haiku"); Text("Sonnet").tag("sonnet"); Text("Opus").tag("opus") }.labelsHidden().fixedSize().onChange(of: core.model) { core.restartBrain() } }
+        row("Thinks with", "Free runs on this Mac and costs nothing. Claude is far more capable and needs your own paid Claude plan.") { Picker("", selection: Binding(get: { Free.on ? "free" : "claude" }, set: { core.brain.quit(); Free.shared.shut(); engine = $0; core.restartBrain() })) { Text("Free").tag("free"); Text("Claude").tag("claude") }.labelsHidden().fixedSize() }
+        if Free.on { BrainCard(always: true).padding(.horizontal, -16) } else {
+        row("Model", "Haiku is lightest on your Claude plan, Opus the cleverest.") { Picker("", selection: core.$model) { Text("Haiku").tag("haiku"); Text("Sonnet").tag("sonnet"); Text("Opus").tag("opus") }.labelsHidden().fixedSize().onChange(of: core.model) { core.restartBrain() } } }
         row("Action speed", "How quickly Sage clicks and types.") { Picker("", selection: core.$pace) { Text("Fast").tag("fast"); Text("Balanced").tag("balanced"); Text("Careful").tag("careful") }.labelsHidden().fixedSize() }
         row("Ask me before risky steps", "Sending, buying, deleting and installing. Off means your orders are already approved.") { Toggle("", isOn: core.$askFirst).toggleStyle(.switch).labelsHidden().onChange(of: core.askFirst) { core.restartBrain() } }
         row("Start when I log in") { Toggle("", isOn: $login).toggleStyle(.switch).labelsHidden().onChange(of: login) { if login { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() } } }

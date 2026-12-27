@@ -77,7 +77,7 @@ final class Brain {
     }
 
     func start(name: String, model: String) -> String? {
-        guard let exe = Paths.claude else { return "I think with Claude Code, and it isn't on this Mac yet. Install it from claude.com/claude-code, run claude once in Terminal to sign in, then open me again." }
+        guard let exe = Paths.claude else { return "Claude Code isn't on this Mac. Install it from claude.com/claude-code and sign in, or choose the free brain in Settings." }
         let work = Paths.dir.appendingPathComponent("work"); try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let p = Process(); p.executableURL = URL(fileURLWithPath: exe); p.currentDirectoryURL = work
         p.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--restricted", "--strict-mcp-config",
@@ -91,16 +91,17 @@ final class Brain {
         do { try p.run() } catch { return "I couldn't start Claude: \(error.localizedDescription)" }
         proc = p; input = i.fileHandleForWriting; buf = Data(); skip = 0; busy = false; errTail = ""; return nil
     }
-    func quit() { let p = proc; proc = nil; input = nil; busy = false; skip = 0; p?.terminate() }
+    func quit() { Free.shared.interrupt(); Free.shared.forget(); let p = proc; proc = nil; input = nil; busy = false; skip = 0; p?.terminate() }
 
-    func ask(_ text: String, image: Data?, name: String, model: String) {
+    func ask(_ text: String, image: Data?, name: String, model: String, warm: Bool = false) {
+        if Free.on { busy = true; Free.shared.ask(text, name: name, warm: warm, onText: { [weak self] in self?.onText($0) }, onEnd: { [weak self] in self?.busy = false; self?.onEnd($0) }); return }
         if Date().timeIntervalSince(lastUse) > 1200, !busy { quit() }           // a fresh start after twenty minutes keeps it quick
         if proc == nil, let bad = start(name: name, model: model) { onEnd(bad); return }
         lastUse = Date(); busy = true; Hands.tick("sent to brain")
         var c: [[String: Any]] = []; if let image { c.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image.base64EncodedString()]]) }
         c.append(["type": "text", "text": text]); write(["type": "user", "message": ["role": "user", "content": c]])
     }
-    func interrupt() { guard busy else { return }; busy = false; skip += 1; write(["type": "control_request", "request_id": UUID().uuidString, "request": ["subtype": "interrupt"]]) }
+    func interrupt() { guard busy else { return }; busy = false; if Free.on { Free.shared.interrupt(); return }; skip += 1; write(["type": "control_request", "request_id": UUID().uuidString, "request": ["subtype": "interrupt"]]) }
     private func write(_ o: [String: Any]) { guard var d = try? JSONSerialization.data(withJSONObject: o) else { return }; d.append(10); try? input?.write(contentsOf: d) }
 
     private func feed(_ d: Data) {
@@ -111,7 +112,7 @@ final class Brain {
             if t == "result" {
                 lastUse = Date(); if skip > 0 { skip -= 1; continue }; busy = false
                 let bad = (o["is_error"] as? Bool) == true || (o["subtype"] as? String) != "success"
-                onEnd(bad ? (o["result"] as? String ?? "Something went wrong while I was thinking.") : nil)
+                onEnd(bad ? (o["result"] as? String ?? "Something went wrong while I was thinking.") + " You can also switch to the free brain in Settings." : nil)
             } else if t == "stream_event", skip == 0, let e = o["event"] as? [String: Any] {
                 if let x = e["delta"] as? [String: Any], let s = x["text"] as? String { onText(s) }
                 if e["type"] as? String == "content_block_stop" { onText("\n") }

@@ -30,6 +30,11 @@ enum Test {
             c.mood = .acting; c.doing = "Clicking “Compose”"; snap("5-work", 560, 66); c.doing = ""; c.mood = .idle; c.paused = true; snap("6-paused", 560, 120); c.paused = false; c.answer = "भारत की राजधानी नई दिल्ली है।"; snap("7-answer", 560, 120); c.answer = ""
             c.compact = false; c.showSettings = true; c.mood = .idle; snap("8-settings", 420, 680); c.showSettings = false; c.lines = keep; c.perms = p; c.rest()
         }
+        if let secs = env["SAGE_GET"].flatMap(Double.init) {      // tries the free brain's download for this many seconds
+            let f = Free.shared, t = Date(); print("before:", f.state); f.download(); var last = Date.distantPast
+            while Date().timeIntervalSince(t) < secs { RunLoop.main.run(until: Date().addingTimeInterval(0.1)); if Date().timeIntervalSince(last) > 2 { last = Date(); print(String(format: "%.0fs", Date().timeIntervalSince(t)), f.state) }; if f.state == .ready { break }; if case .failed = f.state { break } }
+            print("after:", f.state); fflush(stdout)
+        }
         if env["SAGE_MOUTH"] != nil {
             c.mouth.silent(); c.mouth.muted = false; let q = c.mouth.onQuiet, t = Date(); var top: Float = 0, quiet = 0; c.mouth.onQuiet = { quiet += 1; print(String(format: "finished speaking after %.1fs", Date().timeIntervalSince(t))); q() }
             c.mouth.add("नमस्ते। आपकी meeting पाँच बजे है। "); c.mouth.flush()
